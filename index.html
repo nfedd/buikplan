@@ -113,6 +113,9 @@ details{background:var(--surface);border:1px solid var(--line);border-radius:10p
 summary{padding:10px 14px;cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
 details>div{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
 .src a{color:var(--accent)}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.pick{border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px;border-radius:999px;font:inherit;cursor:pointer}
+.pick[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
 .aidw{position:relative;display:inline-flex;align-items:center;justify-content:center;width:1.5em;height:1.5em;border-radius:50%;background:#f59e0b;color:#fff;font-weight:700;font-size:.85em;cursor:help;outline:none}
 .aidw::after{content:attr(data-tip);position:absolute;left:50%;top:130%;transform:translateX(-50%);width:max-content;max-width:min(260px,70vw);background:#222;color:#fff;padding:7px 9px;border-radius:8px;font-weight:400;font-size:12px;line-height:1.35;text-align:left;white-space:normal;opacity:0;pointer-events:none;z-index:30;transition:opacity .12s}
 .aidw:hover::after,.aidw:focus::after{opacity:1}
@@ -295,7 +298,7 @@ const ingShown=r=>r.dayIng?r.ing.filter(([k])=>r.dayIng.includes(k)):r.ing;
 const PROT={d1:'vis',d6:'vis',d11:'vis',d4:'vis',d16:'vis',d2:'kip',d3:'kip',d10:'kip',d14:'kip',d8:'kalkoen',d12:'kalkoen',d13:'kalkoen',d5:'veg',d7:'veg',d9:'veg',d15:'veg',d17:'veg',l13:'veg',n20:'vis',n21:'kip',n22:'kip',n23:'vis',n24:'veg',n25:'kip',n26:'veg',n27:'vis',n28:'vis',n29:'kip',n30:'veg',n31:'veg',n32:'veg',n33:'veg',n35:'veg',n36:'vis',n37:'kip',n38:'veg',n39:'kalkoen',n70:'vis',n71:'vis',n72:'veg',n73:'veg',n74:'kip',n75:'vis',n76:'veg',n77:'veg',n78:'kip',n79:'veg',n82:'kip',n90:'veg',n91:'veg',n92:'veg',n93:'veg',n96:'veg',n97:'veg',n98:'kip'};
 const PROT_N={vis:'vis',kip:'kip',kalkoen:'kalkoen',veg:'vegetarisch'};
 // zuivel (ook kaas) maximaal 2 gerechten per dag, ook op de buurdag bij een gerecht voor 2 dagen
-const dairyFull=(r,d,k)=>hasDairy(r)&&(dairyCount(d)>=2||(pairs(k,r.id)&&partner(d)>=0&&partner(d)<S.days&&dairyCount(partner(d))>=2));
+const dairyFull=(r,d,k)=>sensFull(r,d,k)||hasDairy(r)&&(dairyCount(d)>=2||(pairs(k,r.id)&&partner(d)>=0&&partner(d)<S.days&&dairyCount(partner(d))>=2));
 // niet hetzelfde gerecht op dezelfde plek als de dag ervoor of erna (behalve het gerecht voor 2 dagen zelf)
 const repeatBad=(r,d,k)=>{if(!['ontbijt','tus1','lunch','tus2','snack'].includes(k))return false;for(const x of [d-1,d+1]){const c=cell(x,k);if(c&&c.id===r.id&&!(pairs(k,r.id)&&x===partner(d))&&!(k==='lunch'&&isSoup(r)&&(cell(d,'diner')&&cell(d,'diner').id===r.id||cell(x,'diner')&&cell(x,'diner').id===r.id)))return true}return false};
 // maximaal 2 eieren per dag (alle gerechten bij elkaar)
@@ -846,6 +849,7 @@ const KEY='buikplan-v1';
 let S={days:5,pair:true,plan:{},have:{},haveAt:{},recheck:{},tools:{},supp:{},tab:'plan',seeded:false,stores:{L:true,J:true,T:true,K:true},pick:{},price:{},offers:[],offerOk:{},offerNo:{},group:'cat',pairB:true,start:'',cycleStart:'',cycleLen:28,med:{pil:true,ad:false,bv:false},log:{},logDate:'',logSel:'',chk:{},drankX:{},ignoreLeft:{},stock:{},pdfShop:false,fv:{},aid:{on:true,fish:2,bf:10,sug:90},cal:{times:{ontbijt:'08:00',tus1:'10:30',lunch:'12:30',tus2:'15:30',diner:'18:30',snack:'20:30',drink:'14:00',drink2:'21:00',prep:'19:00',slapen:'22:00'},inc:{prep:true,cook:false,drinks:false,supp:false}},kcalPh:{mens:1800,foll:1800,ovu:1800,lut:1900,pms:2000},waterPh:{mens:2500,foll:2000,ovu:2000,lut:2000,pms:2000}};
 let M=null, confirmReset=false;
 try{const x=JSON.parse(localStorage.getItem(KEY)||'null'); if(x) S=Object.assign(S,x)}catch(e){}
+if(S.onb===undefined){S.onb=!!S.seeded;S.prof=S.seeded?defaultProf():{conds:[],comp:[],no:[],sens:[]}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const iso=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
 const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)};
@@ -889,7 +893,54 @@ const cell=(d,k)=>S.plan[d]&&S.plan[d][k];
 const partner=d=>d%2===0?d+1:d-1;
 const pairs=(k,id)=>(k==='diner'&&S.pair)||(k==='ontbijt'&&S.pairB&&RM[id]&&RM[id].batch);
 const isLeft=(d,k)=>{const c=cell(d,k);return !!(c&&d%2===1&&pairs(k,c.id)&&cell(d-1,k)&&cell(d-1,k).id===c.id)};
-function missing(r){return r.tools.filter(t=>S.tools[t]===false)}
+/* ===== Profiel: aandoeningen, klachten en productgroepen ===== */
+const CONDS=[['endo','Endometriose'],['pmdd','PMDD'],['pms','PMS'],['adeno','Adenomyose'],['pcos','PCOS'],['ibs','Prikkelbare darm (PDS/IBS)'],['hashi','Schildklieraandoening (bijv. Hashimoto)'],['peri','Perimenopauze of overgangsklachten'],['myoom','Vleesbomen (myomen)'],['migr','Menstruatiemigraine'],['insul','Insulineresistentie of bloedsuikerschommelingen'],['ijzer','Ijzertekort of zware bloedingen']];
+// per klacht: welke gerechteigenschappen (tags) helpen kunnen zijn; de planner kiest die iets vaker
+const COMPL=[
+['Buik en spijsvertering',[['opg','Opgeblazen buik',['Mild voor de buik','Gember','Probiotisch']],['wind','Winderigheid of gasvorming',['Mild voor de buik','Gember']],['pijn','Buik- of bekkenpijn',['Ontstekingsremmend','Omega-3','Gember','Magnesium']],['kramp','Krampen',['Magnesium','Calcium','Gember']],['mis','Misselijkheid',['Gember','Mild voor de buik','Snel klaar']],['obs','Obstipatie',['Vezelrijk','Goed voor de stoelgang','Hydraterend']],['diar','Diarree',['Mild voor de buik']],['refl','Zuurbranden of reflux',['Mild voor de buik']],['ontl','Pijn bij ontlasting of plassen rond je menstruatie',['Mild voor de buik','Ontstekingsremmend']]]],
+['Pijn',[['rug','Rugpijn',['Magnesium','Ontstekingsremmend']],['hoofd','Hoofdpijn of migraine',['Magnesium','Hydraterend','Omega-3']],['gewr','Gewrichts- of spierpijn',['Omega-3','Ontstekingsremmend']],['seks','Pijn bij seks',['Ontstekingsremmend','Omega-3']],['borst','Gevoelige of gespannen borsten',['Magnesium','Ontstekingsremmend']]]],
+['Stemming en hoofd',[['som','Somber of huilerig',['Omega-3','Magnesium','Eiwitrijk']],['prik','Prikkelbaar of boos',['Magnesium','Eiwitrijk','Zonder suiker']],['angst','Angstig of onrustig',['Magnesium','Omega-3']],['stemm','Stemmingswisselingen',['Eiwitrijk','Vezelrijk','Zonder suiker']],['paniek','Paniekaanvallen of overweldigd voelen',['Magnesium','Omega-3']],['conc','Concentratieproblemen of brain fog',['Omega-3','Eiwitrijk']]]],
+['Energie en slaap',[['moe','Vermoeidheid',['Ijzer','Eiwitrijk','Magnesium']],['slaap','Slecht slapen',['Magnesium','Zonder suiker']],['zweet','Opvliegers of nachtzweten',['Hydraterend','Koud','Antioxidanten']],['duiz','Duizeligheid of hartkloppingen',['Ijzer','Hydraterend']]]],
+['Lichaam en cyclus',[['vocht','Vocht vasthouden of gezwollen gevoel',['Hydraterend','Antioxidanten']],['zoet','Trek in zoet of hunkeringen',['Zonder suiker','Magnesium','Vezelrijk']],['zwaar','Zware of langdurige bloedingen',['Ijzer','Eiwitrijk']],['onreg','Onregelmatige cyclus of tussentijds bloedverlies',['Ontstekingsremmend']],['acne','Acne of onzuivere huid',['Antioxidanten','Omega-3','Zonder suiker']],['haar','Haaruitval of dunner haar',['Ijzer','Eiwitrijk']],['libi','Weinig zin in seks',['Omega-3','Antioxidanten']]]]
+];
+const COMPL_FLAT=COMPL.flatMap(g=>g[1]);
+// productgroepen: kies per groep geen probleem, gevoelig (maximaal 1 gerecht per dag) of weglaten
+const GROUPS=[
+['zuivel','Zuivel (yoghurt, kaas)',['yoghurt','feta','oudekaas','belegenkaas']],
+['gluten','Gluten (brood, pasta, wraps, spelt)',['zuurdesem','pasta','wrap','speltbloem']],
+['soja','Soja (sojasaus, edamame)',['sojasaus','edamame']],
+['peul','Peulvruchten (linzen, bonen, edamame)',['rodelinzen','zwartebonen','edamame']],
+['kruis','Kruisbloemigen (broccoli, boerenkool, paksoi)',['broccoli','boerenkool','paksoi']],
+['ei','Ei',['ei']],
+['noten','Noten en pinda (ook amandelmelk)',['walnoot','amandel','paranoot','amandelboter','pindakaas','amandelmelk']],
+['vis','Vis',['zalm','kabeljauw','gerzalm','makreel','sardines']],
+['schaal','Schaaldieren (garnalen)',['garnalen']],
+['vlees','Kip en kalkoen',['kip','kipdij','kalkoen']],
+['nacht','Nachtschade (tomaat, paprika, aubergine, aardappel)',['tomaat','tomatenblik','paprika','aubergine','paprikapoeder','aardappel']],
+['sesam','Sesam (zaad, olie, tahin)',['sesamzaad','sesamolie','tahin']],
+['kokos','Kokos',['kokosmelk','kokosolie','kokosrasp']],
+['choc','Chocolade en cacao',['purechoc','cacao']],
+['knof','Knoflook',['knoflook']]
+];
+const GKEY={};GROUPS.forEach(([id,l,ks])=>ks.forEach(k=>{(GKEY[k]=GKEY[k]||[]).push(id)}));
+const GNAME=Object.fromEntries(GROUPS.map(g=>[g[0],g[1].replace(/ \(.*\)/,'')]));
+const profOf=()=>Object.assign({conds:[],comp:[],no:[],sens:[]},S.prof||{});
+const defaultProf=()=>({conds:['endo','pmdd','pms'],comp:['opg','pijn','kramp','som','prik','moe','zoet'],no:[],sens:[]});
+const groupsOf=r=>{const s=new Set();r.ing.forEach(([k])=>{(GKEY[k]||GKEY[FRESH_OF[k]]||[]).forEach(g=>s.add(g))});return [...s]};
+const excludedOf=r=>{const no=profOf().no;return no.length?groupsOf(r).filter(g=>no.includes(g)).map(g=>GNAME[g]):[]};
+const dishesWith=(d,g,ex)=>{let n=0;SLOTS.forEach(sl=>{const c=cell(d,sl.k);if(c&&RM[c.id]&&sl.k!==ex&&groupsOf(RM[c.id]).includes(g))n++});return n};
+function sensFull(r,d,k){
+  const se=profOf().sens;if(!se.length)return false;
+  const gs=groupsOf(r).filter(g=>se.includes(g));if(!gs.length)return false;
+  const q=(pairs(k,r.id)&&partner(d)>=0&&partner(d)<S.days)?partner(d):-1;
+  return gs.some(g=>dishesWith(d,g,k)>=1||(q>=0&&dishesWith(q,g,k)>=1));
+}
+let _pt={k:'',s:new Set()};
+const profTagSet=()=>{const c=profOf().comp.join(',');if(_pt.k!==c){const s=new Set();COMPL_FLAT.forEach(([id,l,tg])=>{if(profOf().comp.includes(id))tg.forEach(x=>s.add(x))});_pt={k:c,s}}return _pt.s};
+const sensOver=d=>profOf().sens.some(g=>dishesWith(d,g)>1);
+const profScore=r=>Math.min(3,r.tags.filter(t=>profTagSet().has(t)).length);
+const whyFor=r=>COMPL_FLAT.filter(([id,l,tg])=>profOf().comp.includes(id)&&r.tags.some(t=>tg.includes(t))).map(x=>x[1].toLowerCase()).slice(0,3);
+function missing(r){return r.tools.filter(t=>S.tools[t]===false).concat(excludedOf(r).map(n=>'niet voor jou: '+n.toLowerCase()))}
 function unknown(r){return r.tools.filter(t=>S.tools[t]===undefined)}
 
 function assign(d,k,id){
@@ -918,7 +969,7 @@ function autofill(){
       const sameDay=sl.t==='t'?(cell(d,sl.k==='tus1'?'tus2':'tus1')||{}).id:null;
       let c=R.filter(r=>r.s.includes(sl.t)&&r.id!==sameDay&&!missing(r).length&&!prepBlocked(r,d,sl.k)&&dinnerOk(r,d,sl.k)&&!dairyFull(r,d,sl.k)&&!eggFull(r,d,sl.k)&&!repeatBad(r,d,sl.k)&&!(sl.t==='k'&&!WATER.includes(r.id)&&SLOTS.some(o=>o.t==='k'&&o.k!==sl.k&&cell(d,o.k)&&cell(d,o.k).id===r.id)));
       if(!c.length)continue;
-      const pt=PHASES[cycle(dayDate(d)).ph].tags,sc=r=>(used[r.id]||0)*2.5-r.tags.filter(t=>pt.includes(t)).length-Math.min(stockHits(r),2)*0.9;
+      const pt=PHASES[cycle(dayDate(d)).ph].tags,sc=r=>(used[r.id]||0)*2.5-r.tags.filter(t=>pt.includes(t)).length-Math.min(stockHits(r),2)*0.9-profScore(r)*0.8;
       c.sort((a,b)=>sc(a)-sc(b)||Math.random()-.5);
       const pick=c[0];assign(d,sl.k,pick.id);mark(d,sl.k,pick.id);used[pick.id]=(used[pick.id]||0)+1;
     }
@@ -949,7 +1000,7 @@ function header(){
   let filled=0;eachPlanned((d,sl)=>{if(sl.auto!==false)filled++});
   const items=shopping(),toBuy=items.filter(i=>!isHave(i)).length;
   const open=TOOLS.filter(t=>S.tools[t]===undefined).length;
-  return `<div class="top"><div><h1>Buikplan</h1><div class="muted">Eten voor een rustige buik: zonder ui, zonder slagroom</div></div>
+  return `<div class="top"><div><h1>Buikplan</h1><div class="muted">Eten dat past bij jouw klachten en je cyclus</div></div>
   <div class="stats"><span>Gevuld <b>${filled}/${S.days*SLOTS.filter(s=>s.auto!==false).length}</b></span><span>Te kopen <b>${toBuy}</b> producten</span><span>Geschat <b>${euro(items.filter(i=>!isHave(i)).reduce((s,i)=>s+linePrice(i),0))}</b></span><span>Cyclusdag <b>${cycle(TODAY).day}</b> van ${S.cycleLen}</span><span>Kookgerei open <b>${open}</b></span></div></div>`;
 }
 function tabs(){
@@ -986,7 +1037,7 @@ function viewPlan(){
       const left=isLeft(d,sl.k),mis=missing(r),unk=unknown(r);
       h+=`<button class="name" data-a="open" data-id="${r.id}" data-d="${d}" data-k="${sl.k}">${esc(r.n)}</button>${isAid(r)?'<div class="meta"><span class="chip good">AID</span></div>':''}
       <div class="meta"><span>${left?(sl.k==='diner'?'opwarmen 5 min':'al klaar'):r.m+' min'}</span>${r.ml?`<span>${r.ml} ml</span>`:''}<span>${r.m<=20?'kort':'uitgebreid'}</span>${soupBoth(d)&&(sl.k==='lunch'||sl.k==='diner')?'<span class="left">zelfde soep als lunch en avondeten: kook 1 pan</span>':''}${r.bake?'<span>bakken</span>':''}${left?`<span class="left">${sl.k==='diner'?'restje van gisteren':'gisteren gemaakt'}</span>`:batch(d,sl.k).days>1?`<span class="left">kook ${batch(d,sl.k).p} porties: ${batch(d,sl.k).short}</span>`:''}</div>
-      ${mis.length?`<div class="meta"><span class="chip bad">Mist: ${esc(mis.join(', '))}</span></div>`:unk.length?`<div class="meta"><span class="chip warn">Gerei checken</span></div>`:''}
+      ${mis.length?`<div class="meta"><span class="chip bad">Let op: ${esc(mis.join(', '))}</span></div>`:unk.length?`<div class="meta"><span class="chip warn">Gerei checken</span></div>`:''}
       <div class="ctrl"><span class="step"><button data-a="pers" data-d="${d}" data-k="${sl.k}" data-v="-1" aria-label="Minder personen">−</button><span>${c.p} pers.</span><button data-a="pers" data-d="${d}" data-k="${sl.k}" data-v="1" aria-label="Meer personen">+</button></span>
       <button class="btn sm" data-a="pick" data-d="${d}" data-k="${sl.k}">Wissel</button><button class="btn sm" data-a="clear" data-d="${d}" data-k="${sl.k}">Wis</button></div></div>`;
     }
@@ -1106,7 +1157,7 @@ async function syncPlan(){
   planBusy=false;if(planAgain){planAgain=false;queuePlan()}
 }
 /* Volledige toestand (planning, voorkeuren, supplementen, boodschappen) synchroniseren tussen apparaten via de database (document state/main) */
-const SYNC_KEYS=['days','pair','pairB','plan','have','haveAt','recheck','tools','supp','stores','pick','price','offers','offerOk','offerNo','group','start','cycleStart','cycleLen','med','kcalPh','waterPh','ignoreLeft','fv','cal','pdfShop','stock','seeded','aid'];
+const SYNC_KEYS=['days','pair','pairB','plan','have','haveAt','recheck','tools','supp','stores','pick','price','offers','offerOk','offerNo','group','start','cycleStart','cycleLen','med','kcalPh','waterPh','ignoreLeft','fv','cal','pdfShop','stock','seeded','aid','prof','onb'];
 let stateSent='',stateTimer=null,stateDirty=false,syncOn=false;
 const stateSubset=()=>Object.fromEntries(SYNC_KEYS.map(k=>[k,S[k]]));
 function queueState(){
@@ -1123,7 +1174,7 @@ async function syncState(){
 }
 function adoptState(rv){
   const sub=JSON.parse(JSON.stringify(rv.s||{}));
-  SYNC_KEYS.forEach(k=>{if(k in sub)S[k]=sub[k]});
+  SYNC_KEYS.forEach(k=>{if(k in sub)S[k]=sub[k]});if(sub.seeded&&!('onb' in sub)){S.onb=true;if(!S.prof||!(S.prof.comp||[]).length)S.prof=defaultProf()}
   S.updatedAt=rv.updatedAt||0;stateSent=sj(stateSubset());lastAuto.clear();
 }
 async function initDb(){
@@ -1279,7 +1330,7 @@ function prepBlock(d){const t=prepNext(d);return t.length?`<div class="note ph" 
 function prepTop(){const t=prepTasks(0);return t.length?`<div class="note ph" style="--pc:var(--ph-ovu)"><b>Let op dag 1 (${dayLabel(0)})</b>: deze gerechten vragen voorbereiding de dag ervoor en dat kan niet op dag 1. Wissel ze voor een ander gerecht.${prepList(t)}</div>`:''}
 function recipeBody(r,p,withTools,note){
   let h=`<div class="chips">${isAid(r)?'<span class="chip good">AID</span>':''}${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}<span class="chip">${r.m} min</span></div>
-  <p class="muted" style="margin:0">${esc(r.why)}</p>${r.prepSteps?`<div class="note ph" style="--pc:var(--ph-ovu);margin:0">${FREEZER[r.id]?'De bananen zijn op dag 1 ingevroren (zie de melding op dag 1).':'De voorbereiding is de dag ervoor gedaan (zie de melding op de dag ervoor).'} Hier staan alleen de ingrediënten en stappen om het af te maken.</div>`:""}
+  <p class="muted" style="margin:0">${esc(r.why)}</p>${whyFor(r).length?`<p class="muted" style="margin:0"><b>Past bij je klachten:</b> ${esc(whyFor(r).join(', '))}</p>`:''}${r.prepSteps?`<div class="note ph" style="--pc:var(--ph-ovu);margin:0">${FREEZER[r.id]?'De bananen zijn op dag 1 ingevroren (zie de melding op dag 1).':'De voorbereiding is de dag ervoor gedaan (zie de melding op de dag ervoor).'} Hier staan alleen de ingrediënten en stappen om het af te maken.</div>`:""}
   <div><h3>Ingrediënten voor ${note||(p+' '+(p===1?'persoon':'personen'))}</h3><ul class="ing">${r.ing.length?'':'<li>Water (niets te kopen)</li>'}${ingShown(r).map(([k0,q],_i,_a,k=ingKey(k0))=>`<li>${fmt(q*p)} ${ING[k].u==='st'?'×':ING[k].u} ${esc(ING[k].n)}</li>`).join('')}</ul></div>
   <div><h3>Zo maak je het</h3>${p>1?`<div class="muted" style="margin-bottom:6px">Alle hoeveelheden in de stappen zijn omgerekend naar ${p} porties.</div>`:''}<ol class="steps">${r.steps.map(s=>`<li>${esc(scaleStep(s,p,r))}</li>`).join('')}</ol></div>`;
   if(withTools&&r.tools.length)h+=`<div><h3>Kookgerei</h3>${r.tools.map(t=>toolRow(t)).join('')}</div>`;
@@ -1393,7 +1444,7 @@ function pdfBuild(){
   newPage(true);
   // titelblok
   font(26,'bold');ink(C.accent);doc.text('Buikplan',M,y+9);y+=12;
-  y+=para('Eten voor een rustige buik: zonder ui, zonder slagroom',M,y,CW,{size:10,color:C.muted})+1;
+  y+=para('Eten dat past bij jouw klachten en je cyclus',M,y,CW,{size:10,color:C.muted})+1;
   y+=chipRow([{t:`${fd(first)} t/m ${fd(last)}`,fill:C.accentSoft,line:pdfMix(C.accent,.4)},{t:`${S.days} dagen`,fill:C.white,line:C.line},{t:`gemiddeld ±${avg} kcal per dag`,fill:C.white,line:C.line},{t:'onder elk gerecht de bereiding',fill:C.white,line:C.line}],M,y,CW)+5;
   // dagen
   for(let d=0;d<S.days;d++){
@@ -1591,14 +1642,14 @@ function viewGoals(){
     <td><input type="number" id="waterml_${p}" min="500" max="5000" step="100" value="${S.waterPh[p]}" data-a="waterml" data-p="${p}" style="width:6em"></td></tr>`).join('');
   return `<div class="note ph" style="--pc:var(--ph-${now})"><b>Vandaag: cyclusdag ${c.day}, ${PHASES[now].n}.</b> Je doel van vandaag is <b>${S.kcalPh[now]} kcal</b> en <b>${S.waterPh[now]} ml</b> drinken.</div>
   <div class="tw"><table><thead><tr><th>Cyclusfase</th><th>Cyclusdagen</th><th>Calorieën per dag (kcal)</th><th>Drinken per dag (ml)</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="note" style="margin-top:14px">De doelen gelden voor elke dag in die fase. Klik in de planning op "Vul lege plekken aan" om een planning te maken die op deze doelen aansluit. De fasen volgen uit je cyclusdatum en cycluslengte in de planning. Je gebruikt anticonceptie, dus zie de fasen als richtlijn.</div>`;
+  <div class="note" style="margin-top:14px">De doelen gelden voor elke dag in die fase. Klik in de planning op "Vul lege plekken aan" om een planning te maken die op deze doelen aansluit. De fasen volgen uit je cyclusdatum en cycluslengte in de planning. ${S.med&&S.med.pil?'Je gebruikt anticonceptie, dus zie de fasen als richtlijn.':''}</div>`;
 }
 // laatste controle: per dag maximaal 2 eieren en 2 zuivelgerechten; wissel waar nodig een automatisch gekozen gerecht
 function enforceLimits(){
   for(let pass=0;pass<10;pass++){
     let fixed=false;
     for(let d=0;d<S.days;d++){
-      if(eggsDay(d)<=2&&dairyCount(d)<=2)continue;
+      if(eggsDay(d)<=2&&dairyCount(d)<=2&&!sensOver(d))continue;
       let best=null;
       for(const sl of SLOTS){
         if(sl.t==='k')continue;
@@ -1606,8 +1657,8 @@ function enforceLimits(){
         for(const r of R){
           if(!r.s.includes(sl.t)||r.id===cur.id||missing(r).length||prepBlocked(r,d,sl.k)||!dinnerOk(r,d,sl.k)||repeatBad(r,d,sl.k))continue;
           const snap=JSON.stringify(S.plan);assign(d,sl.k,r.id);
-          const q=partner(d),pq=(sl.k==='diner'&&S.pair&&q>=0&&q<S.days)?(eggsDay(q)<=2&&dairyCount(q)<=2):true;
-          const ok=eggsDay(d)<=2&&dairyCount(d)<=2&&pq,dev=dayDev();
+          const q=partner(d),pq=(sl.k==='diner'&&S.pair&&q>=0&&q<S.days)?(eggsDay(q)<=2&&dairyCount(q)<=2&&!sensOver(q)):true;
+          const ok=eggsDay(d)<=2&&dairyCount(d)<=2&&!sensOver(d)&&pq,dev=dayDev();
           S.plan=JSON.parse(snap);
           if(ok&&(!best||dev<best.dev))best={d,k:sl.k,id:r.id,dev};
         }
@@ -1657,7 +1708,9 @@ let backupMsg='';function viewGear(){
   return `<div class="note">Zeg per item of je het in huis hebt. Gerechten waarvoor je iets mist worden gemarkeerd en niet meer voorgesteld bij automatisch aanvullen.</div><div class="list" style="max-width:560px">${TOOLS.map(toolRow).join('')}</div>
   <h2 style="margin:22px 0 8px">Vers of diepvries</h2>
   <div class="note">Kies per product wat je liever gebruikt, als beide bestaan. De boodschappenlijst, de prijzen en de voedingswaarden passen zich aan. Bij "Maakt niet uit" gebruikt het gerecht zijn eigen keuze.</div>
-  <div class="list" style="max-width:560px">${fv}</div>  <h2 style="margin:22px 0 8px">AID-regels (anti-inflammatoir dieet)</h2>
+  <div class="list" style="max-width:560px">${fv}</div>  <h2 style="margin:22px 0 8px">Mijn profiel</h2>
+  <div class="note">Aandoeningen: ${esc(profOf().conds.map(c=>(CONDS.find(x=>x[0]===c)||[0,c])[1]).join(', ')||'geen gekozen')}. Klachten: ${profOf().comp.length}. Weglaten: ${esc(profOf().no.map(g=>GNAME[g]).join(', ')||'niets')}. Gevoelig: ${esc(profOf().sens.map(g=>GNAME[g]).join(', ')||'niets')}.</div>
+  <div class="bar"><button class="btn" data-a="oedit">Profiel aanpassen</button></div>  <h2 style="margin:22px 0 8px">AID-regels (anti-inflammatoir dieet)</h2>
   <div class="note">Deze regels komen bovenop je andere eisen (geen ui, geen room, max 2 eieren, enzovoort). Gerechten die bij AID passen hebben een groen AID-label. Alle andere gerechten blijven gewoon bestaan.</div>
   <div class="list" style="max-width:560px"><div class="tool"><span>AID-regels gebruiken</span><span class="seg">${[[true,'Aan'],[false,'Uit']].map(([v,l])=>`<button data-a="aidon" data-v="${v}" aria-pressed="${aidCfg().on===v}">${l}</button>`).join('')}</span></div>
   <div class="tool"><span>Dagen met vette vis (per week)</span><input type="number" min="0" max="5" value="${aidCfg().fish}" data-a="aidfish" style="width:4.5em"></div>
@@ -1704,12 +1757,33 @@ function modal(){
   return `<div class="ov" data-a="close" data-bg="1"><div class="mod" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mh"><h2>${esc(title)}</h2><button class="btn sm" data-a="close">Sluiten</button></div>${body}</div></div>`;
 }
 
-function render(){
+const DISCLAIMER='Algemene informatie en inspiratie, geen medisch advies en geen vervanging van je huisarts, gynaecoloog of diëtist. Overleg altijd met een zorgverlener bij klachten, medicijnen, zwangerschap of een kinderwens. Voedingswaarden en prijzen zijn schattingen.';
+function viewOnb(){
+  const P=profOf(),first=!S.onbDone;
+  const pk=(t,id,l)=>`<button class="pick" data-a="otg" data-t="${t}" data-id="${id}" aria-pressed="${P[t].includes(id)}">${esc(l)}</button>`;
+  const gr=GROUPS.map(([id,l])=>{const cur=P.no.includes(id)?'no':P.sens.includes(id)?'sens':'ok';return `<div class="tool"><span>${esc(l)}</span><span class="seg">${[['ok','Geen probleem'],['sens','Gevoelig'],['no','Laat weg']].map(([v,t])=>`<button data-a="ogr" data-id="${id}" data-v="${v}" aria-pressed="${cur===v}">${t}</button>`).join('')}</span></div>`}).join('');
+  return `<div class="top"><div><h1>Buikplan</h1><div class="muted">${first?'Welkom! Eerst een paar vragen, zodat de gerechten bij jou passen.':'Pas je profiel aan'}</div></div></div>
+  <div class="note"><b>Let op:</b> ${esc(DISCLAIMER)} Je gegevens blijven in je eigen browser op dit apparaat.</div>
+  <h2 style="margin:18px 0 6px">1. Welke aandoeningen herken je?</h2>
+  <div class="muted" style="margin-bottom:8px">Kies wat past, ook als het nog niet officieel is vastgesteld. Je mag niets kiezen.</div>
+  <div class="picks">${CONDS.map(([id,l])=>pk('conds',id,l)).join('')}</div>
+  <h2 style="margin:18px 0 6px">2. Welke klachten heb je?</h2>
+  <div class="muted" style="margin-bottom:8px">De planner kiest vaker gerechten die daarbij kunnen helpen, zoals magnesiumrijk, ontstekingsremmend of mild voor de buik. Dit is een voorkeur, geen behandeling.</div>
+  ${COMPL.map(([g,items])=>`<h3 style="margin:12px 0 6px">${esc(g)}</h3><div class="picks">${items.map(([id,l])=>pk('comp',id,l)).join('')}</div>`).join('')}
+  <h2 style="margin:18px 0 6px">3. Productgroepen</h2>
+  <div class="muted" style="margin-bottom:8px"><b>Laat weg:</b> gerechten met dit product worden niet gekozen. <b>Gevoelig:</b> maximaal 1 gerecht per dag met dit product. Alle gerechten zijn al gemaakt zonder ui, room, spruiten, tofu en cafeïne; die kun je hier niet terugzetten.</div>
+  <div class="list" style="max-width:640px">${gr}</div>
+  <h2 style="margin:18px 0 6px">4. Je cyclus</h2>
+  <div class="bar"><label>Eerste dag laatste menstruatie <input type="date" id="cstart" value="${S.cycleStart}" data-a="cstart"></label><label>Cyclus <input type="number" id="clen" min="21" max="40" value="${S.cycleLen}" data-a="clen" style="width:4.5em"> dagen</label></div>
+  <div class="bar"><span>Gebruik je hormonale anticonceptie?</span><span class="seg">${[['1','Ja'],['0','Nee']].map(([v,l])=>`<button data-a="opil" data-v="${v}" aria-pressed="${(S.med&&S.med.pil?'1':'0')===v}">${l}</button>`).join('')}</span></div>
+  <div class="bar" style="margin-top:18px"><button class="btn pri" data-a="odone">${first?'Klaar, maak mijn planning':'Opslaan'}</button>${first?'':'<button class="btn" data-a="ocancel">Annuleren</button>'}</div>`;
+}function render(){
+  if(!S.onb){save();document.getElementById('app').innerHTML=viewOnb();document.getElementById('modal').innerHTML='';window.scrollTo(0,window._oy||0);return}
   recheckHave();
   save();
   const v=S.tab==='plan'?viewPlan():S.tab==='shop'?viewShop():S.tab==='cook'?viewCook():S.tab==='supp'?viewSupp():S.tab==='goals'?viewGoals():S.tab==='cal'?viewCal():S.tab==='log'?viewLog():viewGear();
   const y=window.scrollY;
-  document.getElementById('app').innerHTML=header()+tabs()+v;
+  document.getElementById('app').innerHTML=header()+tabs()+v+`<p class="muted" style="margin:28px 0 0;font-size:12px">${esc(DISCLAIMER)}</p>`;
   document.getElementById('modal').innerHTML=modal();
   queuePlan();
   queueState();
@@ -1769,6 +1843,12 @@ function act(a,el,ev){
     case 'icscopy':copyIcs();return;
     case 'bkexp':backupExport();break;
     case 'bkimp':if(el.files&&el.files[0])backupImport(el.files[0]);return;
+    case 'otg':{const P=profOf();const a=P[ds.t]||[];S.prof=Object.assign(P,{[ds.t]:a.includes(ds.id)?a.filter(x=>x!==ds.id):a.concat(ds.id)});break}
+    case 'ogr':{const P=profOf();S.prof=Object.assign(P,{no:P.no.filter(x=>x!==ds.id),sens:P.sens.filter(x=>x!==ds.id)});if(ds.v==='no')S.prof.no.push(ds.id);if(ds.v==='sens')S.prof.sens.push(ds.id);break}
+    case 'opil':S.med=Object.assign({pil:false,ad:false,bv:false},S.med,{pil:ds.v==='1'});break;
+    case 'odone':{const first=!S.onbDone;S.onb=true;S.onbDone=true;S.tab='plan';S.plan={};S.seeded=true;replan();window._oy=0;window.scrollTo(0,0);break}
+    case 'oedit':S.onbBak=JSON.stringify(profOf());S.onb=false;break;
+    case 'ocancel':if(S.onbBak){try{S.prof=JSON.parse(S.onbBak)}catch(e){}}S.onb=true;break;
     case 'aidon':S.aid=Object.assign(aidCfg(),{on:ds.v==='true'});break;
     case 'aidfish':S.aid=Object.assign(aidCfg(),{fish:Math.max(0,Math.min(5,parseInt(el.value)||0))});break;
     case 'aidbf':S.aid=Object.assign(aidCfg(),{bf:Math.max(0,Math.min(40,parseInt(el.value)||0))});break;
