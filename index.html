@@ -113,6 +113,9 @@ details{background:var(--surface);border:1px solid var(--line);border-radius:10p
 summary{padding:10px 14px;cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
 details>div{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
 .src a{color:var(--accent)}
+.together{margin-top:6px;font-size:13px}
+.together:empty{display:none}
+.tgdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;margin-right:6px;box-shadow:0 0 0 3px rgba(34,197,94,.25)}
 .picks{display:flex;flex-wrap:wrap;gap:8px}
 .pick{border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px;border-radius:999px;font:inherit;cursor:pointer}
 .pick[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -1000,7 +1003,7 @@ function header(){
   let filled=0;eachPlanned((d,sl)=>{if(sl.auto!==false)filled++});
   const items=shopping(),toBuy=items.filter(i=>!isHave(i)).length;
   const open=TOOLS.filter(t=>S.tools[t]===undefined).length;
-  return `<div class="top"><div><h1>Buikplan</h1><div class="muted">Eten dat past bij jouw klachten en je cyclus</div></div>
+  return `<div class="top"><div><h1>Buikplan</h1><div class="muted">Eten dat past bij jouw klachten en je cyclus</div><div id="together" class="together" title="${esc(TG_NOTE)}">${togetherHtml()}</div></div>
   <div class="stats"><span>Gevuld <b>${filled}/${S.days*SLOTS.filter(s=>s.auto!==false).length}</b></span><span>Te kopen <b>${toBuy}</b> producten</span><span>Geschat <b>${euro(items.filter(i=>!isHave(i)).reduce((s,i)=>s+linePrice(i),0))}</b></span><span>Cyclusdag <b>${cycle(TODAY).day}</b> van ${S.cycleLen}</span><span>Kookgerei open <b>${open}</b></span></div></div>`;
 }
 function tabs(){
@@ -1708,7 +1711,7 @@ let backupMsg='';function viewGear(){
   return `<div class="note">Zeg per item of je het in huis hebt. Gerechten waarvoor je iets mist worden gemarkeerd en niet meer voorgesteld bij automatisch aanvullen.</div><div class="list" style="max-width:560px">${TOOLS.map(toolRow).join('')}</div>
   <h2 style="margin:22px 0 8px">Vers of diepvries</h2>
   <div class="note">Kies per product wat je liever gebruikt, als beide bestaan. De boodschappenlijst, de prijzen en de voedingswaarden passen zich aan. Bij "Maakt niet uit" gebruikt het gerecht zijn eigen keuze.</div>
-  <div class="list" style="max-width:560px">${fv}</div>  <h2 style="margin:22px 0 8px">Mijn profiel</h2>
+  <div class="list" style="max-width:560px">${fv}</div>  ${tgAvailable()?`<h2 style="margin:22px 0 8px">Samen bezig</h2><div class="note">Je ziet bovenaan hoeveel mensen nu Buikplan gebruiken en hoeveel apparaten het in totaal gebruikten. ${esc(TG_NOTE)}</div><div class="bar"><span class="seg">${[['1','Doe mee'],['0','Niet meedoen']].map(([v,l])=>`<button data-a="tgon" data-v="${v}" aria-pressed="${(S.together===false?'0':'1')===v}">${l}</button>`).join('')}</span></div>`:''}  <h2 style="margin:22px 0 8px">Mijn profiel</h2>
   <div class="note">Aandoeningen: ${esc(profOf().conds.map(c=>(CONDS.find(x=>x[0]===c)||[0,c])[1]).join(', ')||'geen gekozen')}. Klachten: ${profOf().comp.length}. Weglaten: ${esc(profOf().no.map(g=>GNAME[g]).join(', ')||'niets')}. Gevoelig: ${esc(profOf().sens.map(g=>GNAME[g]).join(', ')||'niets')}.</div>
   <div class="bar"><button class="btn" data-a="oedit">Profiel aanpassen</button></div>  <h2 style="margin:22px 0 8px">AID-regels (anti-inflammatoir dieet)</h2>
   <div class="note">Deze regels komen bovenop je andere eisen (geen ui, geen room, max 2 eieren, enzovoort). Gerechten die bij AID passen hebben een groen AID-label. Alle andere gerechten blijven gewoon bestaan.</div>
@@ -1757,13 +1760,46 @@ function modal(){
   return `<div class="ov" data-a="close" data-bg="1"><div class="mod" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mh"><h2>${esc(title)}</h2><button class="btn sm" data-a="close">Sluiten</button></div>${body}</div></div>`;
 }
 
-const DISCLAIMER='Algemene informatie en inspiratie, geen medisch advies en geen vervanging van je huisarts, gynaecoloog of diëtist. Overleg altijd met een zorgverlener bij klachten, medicijnen, zwangerschap of een kinderwens. Voedingswaarden en prijzen zijn schattingen.';
+/* ===== Samen bezig: anonieme teller en "nu online" (alleen op de eigen website, via Firebase) ===== */
+const FB_CONFIG=null; /* plak hier je Firebase-config, bijvoorbeeld {apiKey:'...',databaseURL:'https://...firebasedatabase.app',projectId:'...'} */
+const TG={on:false,n:0,devices:0,visits:0,today:0,ready:false};
+const TG_NOTE='Anonieme teller: alleen een willekeurig nummer per apparaat telt mee hoeveel mensen Buikplan gebruiken en wie nu online is. Er worden nooit gezondheidsgegevens, namen of planningen verstuurd.';
+const tgAvailable=()=>!!FB_CONFIG&&!window.claude;
+function didGet(){try{let i=localStorage.getItem('buikplan-did');if(!i){i=Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);localStorage.setItem('buikplan-did',i)}return i}catch(e){return window._did||(window._did=Math.random().toString(36).slice(2,18))}}
+function togetherHtml(){
+  if(!TG.ready||!tgAvailable()||S.together===false)return '';
+  const o=Math.max(0,TG.n-1);
+  const l=o===0?'Je bent nu de enige online, maar je bent niet alleen.':o===1?'Jij en 1 ander zijn nu samen bezig met beter worden.':`Jij en ${o} anderen zijn nu samen bezig met beter worden.`;
+  return `<span class="tgdot"></span><b>${l}</b> <span class="muted">${TG.devices} apparaten gebruikten Buikplan, ${TG.today} vandaag.</span>`;
+}
+function tgUpdate(){const el=document.getElementById('together');if(el)el.innerHTML=togetherHtml()}
+const loadScript=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+async function initTogether(){
+  if(!tgAvailable()||S.together===false||TG.on)return;
+  try{
+    const base='https://www.gstatic.com/firebasejs/10.12.2/';
+    await loadScript(base+'firebase-app-compat.js');await loadScript(base+'firebase-database-compat.js');
+    firebase.initializeApp(FB_CONFIG);const db=firebase.database(),id=didGet();
+    TG.on=true;
+    const day=new Date().toISOString().slice(0,10);let first=false,newDay=false;
+    try{first=!localStorage.getItem('buikplan-did-reg');newDay=localStorage.getItem('buikplan-did-day')!==day;if(first)localStorage.setItem('buikplan-did-reg','1');if(newDay)localStorage.setItem('buikplan-did-day',day)}catch(e){}
+    const inc=q=>db.ref(q).transaction(v=>(v||0)+1);
+    inc('stats/visits');if(first)inc('stats/devices');if(newDay)inc('stats/days/'+day);
+    const pr=db.ref('presence/'+id);
+    const go=()=>{pr.onDisconnect().remove();pr.set({t:firebase.database.ServerValue.TIMESTAMP})};
+    db.ref('.info/connected').on('value',s=>{if(s.val()&&!document.hidden)go()});
+    document.addEventListener('visibilitychange',()=>{if(!TG.on)return;if(document.hidden)pr.remove();else go()});
+    db.ref('presence').on('value',s=>{TG.n=s.numChildren();TG.ready=true;tgUpdate()});
+    db.ref('stats').on('value',s=>{const v=s.val()||{};TG.devices=v.devices||0;TG.visits=v.visits||0;TG.today=(v.days&&v.days[day])||0;tgUpdate()});
+  }catch(e){TG.on=false}
+}
+function stopTogether(){try{const db=firebase.database();db.ref('presence/'+didGet()).remove();db.goOffline()}catch(e){}TG.on=false;TG.ready=false;tgUpdate()}const DISCLAIMER='Algemene informatie en inspiratie, geen medisch advies en geen vervanging van je huisarts, gynaecoloog of diëtist. Overleg altijd met een zorgverlener bij klachten, medicijnen, zwangerschap of een kinderwens. Voedingswaarden en prijzen zijn schattingen.';
 function viewOnb(){
   const P=profOf(),first=!S.onbDone;
   const pk=(t,id,l)=>`<button class="pick" data-a="otg" data-t="${t}" data-id="${id}" aria-pressed="${P[t].includes(id)}">${esc(l)}</button>`;
   const gr=GROUPS.map(([id,l])=>{const cur=P.no.includes(id)?'no':P.sens.includes(id)?'sens':'ok';return `<div class="tool"><span>${esc(l)}</span><span class="seg">${[['ok','Geen probleem'],['sens','Gevoelig'],['no','Laat weg']].map(([v,t])=>`<button data-a="ogr" data-id="${id}" data-v="${v}" aria-pressed="${cur===v}">${t}</button>`).join('')}</span></div>`}).join('');
   return `<div class="top"><div><h1>Buikplan</h1><div class="muted">${first?'Welkom! Eerst een paar vragen, zodat de gerechten bij jou passen.':'Pas je profiel aan'}</div></div></div>
-  <div class="note"><b>Let op:</b> ${esc(DISCLAIMER)} Je gegevens blijven in je eigen browser op dit apparaat.</div>
+  <div class="note"><b>Let op:</b> ${esc(DISCLAIMER)} Je gegevens blijven in je eigen browser op dit apparaat.${tgAvailable()?' '+esc(TG_NOTE):''}</div>
   <h2 style="margin:18px 0 6px">1. Welke aandoeningen herken je?</h2>
   <div class="muted" style="margin-bottom:8px">Kies wat past, ook als het nog niet officieel is vastgesteld. Je mag niets kiezen.</div>
   <div class="picks">${CONDS.map(([id,l])=>pk('conds',id,l)).join('')}</div>
@@ -1847,6 +1883,7 @@ function act(a,el,ev){
     case 'ogr':{const P=profOf();S.prof=Object.assign(P,{no:P.no.filter(x=>x!==ds.id),sens:P.sens.filter(x=>x!==ds.id)});if(ds.v==='no')S.prof.no.push(ds.id);if(ds.v==='sens')S.prof.sens.push(ds.id);break}
     case 'opil':S.med=Object.assign({pil:false,ad:false,bv:false},S.med,{pil:ds.v==='1'});break;
     case 'odone':{const first=!S.onbDone;S.onb=true;S.onbDone=true;S.tab='plan';S.plan={};S.seeded=true;replan();window._oy=0;window.scrollTo(0,0);break}
+    case 'tgon':S.together=ds.v==='1';if(S.together)initTogether();else stopTogether();break;
     case 'oedit':S.onbBak=JSON.stringify(profOf());S.onb=false;break;
     case 'ocancel':if(S.onbBak){try{S.prof=JSON.parse(S.onbBak)}catch(e){}}S.onb=true;break;
     case 'aidon':S.aid=Object.assign(aidCfg(),{on:ds.v==='true'});break;
@@ -1922,4 +1959,5 @@ document.addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&M){M=null;render()}});
 initDb();
 render();
+initTogether();
 </script>
