@@ -928,7 +928,7 @@ const GROUPS=[
 const GKEY={};GROUPS.forEach(([id,l,ks])=>ks.forEach(k=>{(GKEY[k]=GKEY[k]||[]).push(id)}));
 const GNAME=Object.fromEntries(GROUPS.map(g=>[g[0],g[1].replace(/ \(.*\)/,'')]));
 const profOf=()=>Object.assign({conds:[],comp:[],no:[],sens:[]},S.prof||{});
-const defaultProf=()=>({conds:['endo','pmdd','pms'],comp:['opg','pijn','kramp','som','prik','moe','zoet'],no:[],sens:[]});
+function defaultProf(){return {conds:['endo','pmdd','pms'],comp:['opg','pijn','kramp','som','prik','moe','zoet'],no:[],sens:[]}}
 const groupsOf=r=>{const s=new Set();r.ing.forEach(([k])=>{(GKEY[k]||GKEY[FRESH_OF[k]]||[]).forEach(g=>s.add(g))});return [...s]};
 const excludedOf=r=>{const no=profOf().no;return no.length?groupsOf(r).filter(g=>no.includes(g)).map(g=>GNAME[g]):[]};
 const dishesWith=(d,g,ex)=>{let n=0;SLOTS.forEach(sl=>{const c=cell(d,sl.k);if(c&&RM[c.id]&&sl.k!==ex&&groupsOf(RM[c.id]).includes(g))n++});return n};
