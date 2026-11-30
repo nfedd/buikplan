@@ -1761,7 +1761,7 @@ function modal(){
 }
 
 /* ===== Samen bezig: anonieme teller en "nu online" (alleen op de eigen website, via Firebase) ===== */
-const FB_CONFIG=null; /* plak hier je Firebase-config, bijvoorbeeld {apiKey:'...',databaseURL:'https://...firebasedatabase.app',projectId:'...'} */
+const FB_CONFIG={apiKey:'AIzaSyCzfwcwgu7uSaZSYM1_NoQ9WowqBBYl-Ag',authDomain:'buikplan.firebaseapp.com',databaseURL:'https://buikplan-default-rtdb.europe-west1.firebasedatabase.app',projectId:'buikplan',storageBucket:'buikplan.firebasestorage.app',messagingSenderId:'790545747352',appId:'1:790545747352:web:bf249bd00deed062bd2fed'}; /* plak hier je Firebase-config, bijvoorbeeld {apiKey:'...',databaseURL:'https://...firebasedatabase.app',projectId:'...'} */
 const TG={on:false,n:0,devices:0,visits:0,today:0,ready:false};
 const TG_NOTE='Anonieme teller: alleen een willekeurig nummer per apparaat telt mee hoeveel mensen Buikplan gebruiken en wie nu online is. Er worden nooit gezondheidsgegevens, namen of planningen verstuurd.';
 const tgAvailable=()=>!!FB_CONFIG&&!window.claude;
